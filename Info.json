@@ -1,0 +1,16 @@
+{
+  "identifier": "ashenmare/faster-fueling",
+  "version": "0.2.0",
+  "name": "Faster Fueling",
+  "author": "ashenmare",
+  "scope": "optional",
+  "assemblies": [
+    "FasterFueling.dll"
+  ],
+  "dependencies": {
+    "required": [
+      "rr/game >=0.6.2"
+    ]
+  },
+  "description": "Set how fast coal, water and diesel refuel, each from 0.5x to 10x the base game's speed, and how much coal a conveyor bin holds. Settings in Preferences > Mods. Host only: in multiplayer only the host needs it."
+}
