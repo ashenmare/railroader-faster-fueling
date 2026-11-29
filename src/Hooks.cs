@@ -18,11 +18,12 @@ namespace FasterFueling
 
         internal static MethodInfo Load;       // CarLoadTargetLoader.Load(Car, LoadSlot, int, float)
         internal static FieldInfo OutputRate;  // CarLoadTargetLoader.outputRate (float)
+        internal static FieldInfo Source;      // CarLoadTargetLoader.sourceIndustryId (string): the debug log's only, may be null
 
         internal static string Resolve()
         {
             var missing = new List<string>();
-            Load = null; OutputRate = null;
+            Load = null; OutputRate = null; Source = null;
 
             // : CarLoadTargetLoader.Load(Car, LoadSlot, int, float) is a private instance method returning void
             //, the one place a refuel loader adds to a car: LoadLoop calls it once a second
@@ -38,6 +39,12 @@ namespace FasterFueling
             // rr/water or rr/diesel-fuel on the five shipped loader prefabs (conductor-refuel.md, resources.assets).
             FieldInfo id = typeof(CarLoadTargetLoader).GetField("loadId", Inst | BindingFlags.DeclaredOnly);
             if (id == null || id.FieldType != typeof(string) || id.IsStatic) missing.Add("CarLoadTargetLoader.loadId");
+
+            // : CarLoadTargetLoader.sourceIndustryId is a private string field (:23), the industry a loader
+            // draws from: CarLoaderBuiltin sets it and it is null for an unlimited loader.
+            // Read only for the debug log's fill line. Not found: the line's site is empty, nothing else changes.
+            Source = typeof(CarLoadTargetLoader).GetField("sourceIndustryId", Inst | BindingFlags.DeclaredOnly);
+            if (Source != null && (Source.FieldType != typeof(string) || Source.IsStatic)) Source = null;
 
             return missing.Count == 0 ? null : string.Join(", ", missing.ToArray());
         }
@@ -115,7 +122,14 @@ namespace FasterFueling
             {
                 Settings s = Main.Settings;
                 if (s == null || loader == null) return 1f;
-                return Logic.Multiplier(loader.loadId, s.coalSpeed, s.waterSpeed, s.dieselSpeed);
+                float m = Logic.Multiplier(loader.loadId, s.coalSpeed, s.waterSpeed, s.dieselSpeed);
+                // The proof of the speeds in the debug log: one "fill" line when this loader starts a fill or
+                // its factor changes (Logic's Fills decides: never one a tick), with the game's own rate, the factor and
+                // the rate this tick asks for (the game still holds a tick to the car's room and the supply). With the
+                // log off this is one test. Its own try: a line that can't be written never costs a tick its factor.
+                try { if (DebugLog.On && Fills.Tick(RuntimeHelpers.GetHashCode(loader), NowMs(), m)) DebugLog.Event(Main.Id, "fill", "load", loader.loadId ?? "", "site", Site(loader), "loader", RuntimeHelpers.GetHashCode(loader), "gameRate", loader.outputRate, "x", m, "rate", loader.outputRate * m); }
+                catch (Exception) { }
+                return m;
             }
             catch (Exception e)
             {
@@ -123,6 +137,19 @@ namespace FasterFueling
                 return 1f;
             }
         }
+
+        // The industry the loader draws from, for the fill line ("" for an unlimited loader, or when the field isn't there).
+        // (sourceIndustryId).
+        private static string Site(CarLoadTargetLoader loader)
+        {
+            FieldInfo f = Reflect.Source;
+            return f == null ? "" : (f.GetValue(loader) as string ?? "");
+        }
+
+        // Milliseconds, for the fill line's two waits only (read with the debug log on, never otherwise). TestNowMs is a
+        // check's own clock (tools/gamecheck steps it a second a tick); it stays -1 in the game.
+        internal static long TestNowMs = -1;
+        private static long NowMs() => TestNowMs >= 0 ? TestNowMs : (long)(System.Diagnostics.Stopwatch.GetTimestamp() * (1000.0 / System.Diagnostics.Stopwatch.Frequency));
 
         private const int MaxFailures = 5;
 

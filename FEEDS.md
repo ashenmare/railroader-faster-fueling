@@ -1,4 +1,4 @@
-# Faster Fueling 0.2.0: the feed
+# Faster Fueling 0.2.4: the feed
 
 Faster Fueling publishes a read-only feed for other mods: id `faster-fueling`, schema `api` 1. It is on the shared feed
 list (ModFeeds, `ModFeeds.Read("faster-fueling")`) and also as `FasterFueling.Api.Read()` for mods that scan assemblies.

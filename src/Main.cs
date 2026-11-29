@@ -19,6 +19,8 @@ namespace FasterFueling
         public double dieselSpeed = Logic.DefaultSpeed;
         // How much coal a coal conveyor's bin holds, in short tons (2 to 50, 2 = as shipped). Conveyors only.
         public double coalBinTons = Logic.DefaultBinTons;
+        // The shared debug log's switch (DebugLog.cs): this mod's copy of it, kept equal to the shared switch (Main.StartDebug, Applied).
+        public bool debugLog;
     }
 
     // The off state, game-free so the lifecycle can set it directly: the hook returns a factor of 1 at once while Live is
@@ -45,6 +47,8 @@ namespace FasterFueling
     public sealed class Main : IModEntryPoint, IWorldLifecycle
     {
         private const string HarmonyId = "ashenmare.faster-fueling";
+        internal const string Id = "faster-fueling";   // the debug log's mod id (the feed's id too)
+        private static string _settingsPath;
         internal static IModLogger Log;
         internal static Settings Settings = new Settings();
         private static readonly HashSet<string> Logged = new HashSet<string>();
@@ -59,6 +63,7 @@ namespace FasterFueling
             Log = context.Log;
             string settingsPath = Path.Combine(context.ModDirectory, "settings.json");
             Settings = LoadSettings(settingsPath);
+            try { StartDebug(settingsPath); } catch (Exception) { }
             Logged.Clear();
             _ready = false;
             Switch.Live = false;
@@ -129,6 +134,7 @@ namespace FasterFueling
             bool hadBins = Switch.Bins;
             Switch.Bins = false;
             try { ModFeeds.Withdraw(Api.Feed); } catch (Exception) { }
+            try { DebugLog.Forget(Id); } catch (Exception) { }
             // The mod's one change to the game's own data: the coal bins go back to what the map set (nothing to do, and no
             // game type to touch, when the bin was never available).
             if (hadBins) try { RestoreBins(); } catch (Exception e) { Log?.Warning("Faster Fueling: couldn't put the coal bins back: " + PathClean.CleanText(e.Message)); }
@@ -147,6 +153,7 @@ namespace FasterFueling
             Switch.Failures = 0;   // the count starts again with the world
             Switch.Live = true;   // a stand-down lasts one session: a new world tries again
             Switch.World = true;
+            Fills.Forget();   // the debug log's fill lines start again with the world (its loaders are new)
             ApplyBins(true);
         }
 
@@ -160,8 +167,9 @@ namespace FasterFueling
             if (!Switch.Live || !Switch.World || !Switch.Bins) return;
             try
             {
-                int n = ApplyBinsNow(Settings.coalBinTons);
-                if (onLoad && n > 0) Log?.Info("Faster Fueling: coal conveyor bin " + Tons(Settings.coalBinTons) + " at " + BinSites());
+                int n = ApplyBinsNow(Settings.coalBinTons);   // the load line already says the bin's size (Describe)
+                // The detail the load line leaves out goes to the debug log only: how many bins and which industries.
+                if (DebugLog.On) DebugLog.Event(Id, "bins", "onLoad", onLoad, "n", n, "tons", Logic.ClampBin(Settings.coalBinTons), "sites", BinSites());
             }
             catch (Exception e)
             {
@@ -176,8 +184,9 @@ namespace FasterFueling
         private static int ApplyBinsNow(double tons) => Bins.ApplyWorld(tons);
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static string BinSites() => Bins.Describe();
+        // The debug log says how many bins went back to the map's size (a stand-down, an unload, a failed set).
         [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static void RestoreBins() => Bins.Restore();
+        internal static void RestoreBins() { int n = Bins.Restore(); if (DebugLog.On) DebugLog.Event(Id, "bins-restored", "n", n); }
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void ForgetBins() => Bins.Forget();
 
@@ -210,9 +219,62 @@ namespace FasterFueling
         // live, so nothing else to do. A throw here is the section's to report.
         internal static void Applied(JObject saved)
         {
-            Settings = saved.ToObject<Settings>() ?? new Settings();
+            Settings s = saved.ToObject<Settings>() ?? new Settings();
+            // The row is this mod's copy of the shared switch: a file with the key that differs from the switch means the player
+            // just changed it here; a file without the key says nothing about it.
+            try
+            {
+                if (!saved.TryGetValue("debugLog", StringComparison.OrdinalIgnoreCase, out _)) s.debugLog = DebugLog.On;
+                else if (s.debugLog != DebugLog.On) DebugLog.Set(s.debugLog);
+            }
+            catch (Exception) { }
+            Settings = s;
+            if (DebugLog.On) DebugLog.Event(Id, "settings", "coal", Logic.Clamp(s.coalSpeed), "water", Logic.Clamp(s.waterSpeed), "diesel", Logic.Clamp(s.dieselSpeed), "coalBinTons", Logic.ClampBin(s.coalBinTons));
             Log?.Info("Faster Fueling: " + Describe(Settings));
             ApplyBins(false);
+        }
+
+        // The shared debug log (DebugLog.cs). The switch itself is shared; the row in this mod's settings.json is a copy of it,
+        // so at load the copy is made to match, and whenever any mod changes the switch every loaded mod's copy follows.
+        private static void StartDebug(string settingsPath)
+        {
+            _settingsPath = settingsPath;
+            Version v = typeof(Main).Assembly.GetName().Version;
+            DebugLog.Init(Id, v == null ? "" : v.Major + "." + v.Minor + "." + v.Build);
+            if (Settings.debugLog != DebugLog.On) { Settings.debugLog = DebugLog.On; MirrorDebug(DebugLog.On); }
+            DebugLog.OnChanged(Id, on =>
+            {
+                Settings.debugLog = on;
+                MirrorDebug(on);
+                if (DebugLog.On && on) LogSettings("debug-on");
+            });
+            if (DebugLog.On) LogSettings("load");
+        }
+
+        // The settings in force, for the debug log's first lines (callers test DebugLog.On).
+        private static void LogSettings(string name) =>
+            DebugLog.Event(Id, name, "coal", Logic.Clamp(Settings.coalSpeed), "water", Logic.Clamp(Settings.waterSpeed), "diesel", Logic.Clamp(Settings.dieselSpeed), "coalBinTons", Logic.ClampBin(Settings.coalBinTons));
+
+        // Writes the switch into this mod's settings.json when the file's own value differs, keeping every other key. A file
+        // that can't be read is left alone.
+        private static void MirrorDebug(bool on)
+        {
+            try
+            {
+                if (_settingsPath == null || !File.Exists(_settingsPath)) return;
+                JObject o = JObject.Parse(File.ReadAllText(_settingsPath));
+                if (o.TryGetValue("debugLog", StringComparison.OrdinalIgnoreCase, out JToken t) && t.Type == JTokenType.Boolean && (bool)t == on) return;
+                o["debugLog"] = on;
+                string tmp = _settingsPath + ".tmp";
+                File.WriteAllText(tmp, o.ToString(Formatting.Indented));
+                // The same swap as SettingsSection.cs's save (File.Replace, one step): settings.json is never absent between two calls.
+                File.Replace(tmp, _settingsPath, null);
+            }
+            catch (Exception e)
+            {
+                try { if (File.Exists(_settingsPath + ".tmp")) File.Delete(_settingsPath + ".tmp"); } catch { }
+                WarnOnce("debug-row", "Faster Fueling: couldn't update the debug log row in settings.json: " + PathClean.CleanText(e.Message));
+            }
         }
 
         // One line for the log: what the mod will do with these settings.
@@ -270,6 +332,11 @@ namespace FasterFueling
             // Without the game members the bin needs, there is no row to promise it.
             if (Switch.Bins) fields.Add(SettingField.FloatSlider("coalBinTons", "Coal conveyor bin (t)", Logic.DefaultBinTons, Logic.MinBinTons, Logic.MaxBinTons,
                 1, 0, true, "Coal a conveyor holds; 2 is the base game.", "2 t", "50 t", "{0} t"));
+            // Mirror: the row always shows the shared switch as it is now (another mod may have flipped it, and this
+            // mod's file may be missing or behind), and Save writes the key only when the player changed it here. So a
+            // save of another setting can't write a stale "off" and switch the shared log off for every mod.
+            fields.Add(SettingField.Bool("debugLog", "Debug log (for bug reports)", false, true,
+                "Writes a file in Documents/Railroader/Logs to send with a bug report.").Mirror(() => DebugLog.On ? 1 : 0));
             _section = new SettingsSection("Faster Fueling", settingsPath, fields.ToArray(), Main.Applied, m => Main.Log?.Warning("Faster Fueling: " + m),
                 "Coal, water and diesel refuel speeds, and the coal conveyor bin.");
             PreferencesModsTab.Add(harmony, b => (_section as SettingsSection)?.Build(b, true), m => Main.Log?.Warning("Faster Fueling: " + m));

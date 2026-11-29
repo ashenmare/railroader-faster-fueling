@@ -14,7 +14,7 @@ namespace FasterFueling
     // A conveyor engine service is an Industry whose IndustryUnloader of coal has a small maxStorage (4,000 lb on the
     // shipped map); the unloader stops taking coal from a hopper once the bin holds that much. This sets that unloader's
     // own maxStorage field and puts the map's value back when the setting is at or under it, on a world load and after a
-    // save in Preferences > Mods. Nothing is patched: the game's Service, its panel (:197) and
+    // save in Preferences > Mods. Nothing is patched: the game's Service, its panel (:196) and
     // anything else that reads the field all read the one number. The field is not saved with the game.
     internal static class Bins
     {
@@ -101,7 +101,11 @@ namespace FasterFueling
                     if (u == null || !Logic.IsBin(u.loadId, u.storageConsumptionRate)) continue;
                     int i = IndexOf(u);
                     if (i < 0) { Units.Add(u); Originals.Add(u.maxStorage); i = Units.Count - 1; }
+                    float from = u.maxStorage;
                     u.maxStorage = Logic.BinLb(Originals[i], tons);
+                    // The proof in the debug log, one line a bin on a world load or a save: the setting, the
+                    // map's own bin, and the bin before and after.
+                    if (DebugLog.On) DebugLog.Event(Main.Id, "bin", "site", industry.identifier, "tons", Logic.ClampBin(tons), "mapLb", Originals[i], "fromLb", from, "lb", u.maxStorage);
                 }
             }
             return Units.Count;
@@ -124,11 +128,13 @@ namespace FasterFueling
             return Apply(OpsController.Shared.AllIndustries, _sites, tons);
         }
 
-        // The map's own bins back, and the list forgotten (a world change, an off switch, an unload).
-        internal static void Restore()
+        // The map's own bins back, and the list forgotten (a world change, an off switch, an unload). Returns how many.
+        internal static int Restore()
         {
+            int n = Units.Count;
             for (int i = 0; i < Units.Count; i++) Units[i].maxStorage = Originals[i];
             Forget();
+            return n;
         }
 
         // A world is going or has come: the bins of the old one are gone with it; the sites are found again.

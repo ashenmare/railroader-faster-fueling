@@ -2,10 +2,10 @@
 
 **Nexus Mods** https://www.nexusmods.com/railroader/mods/2152
 
-This is the source of Faster Fueling 0.2.0. The ready-made zip is on the Nexus page.
+This is the source of Faster Fueling 0.2.4. The ready-made zip is on the Nexus page.
 
 Set how fast coal, water and diesel refuel, each on its own. The coaling towers, water towers and columns, and diesel
-stands fill a car at a fixed amount a second; this mod multiplies that amount, from 0.5x to 10x, 1x being the base game.
+stands fill a car at a fixed amount a second. This mod multiplies that amount, from 0.5x to 10x, 1x being the base game.
 It can also make the coal conveyor's bin bigger.
 
 ## Settings
@@ -32,12 +32,12 @@ once. The coaling towers (Alarka, Andrews, Bryson, Dillsboro) already hold 150 t
 - A change applies at once, and the industry's next service uses it. Lowering it leaves the coal already in the bin, and
   the bin takes no more until engines have drawn it under the new size.
 - Only the host's bin matters. Other players' panels may still show the old size.
-- Removing the mod, or switching it off, puts the bins back to the map's size at once. The coal already in a bin stays in your save; a bin over its size takes no more until engines draw it down.
+- Removing the mod, or switching it off, puts the bins back to the map's size at once. The coal already in a bin stays in your save, and a bin over its size takes no more until engines draw it down.
 
 ## How it works
 
 Each spout fills the car under it at the game's own rate, one car at a time, a step every second. This mod multiplies that
-rate: at 3x the same fill takes a third of the time. The three fuels are
+rate, so at 3x the same fill takes a third of the time. The three fuels are
 independent, and a loader for anything else keeps its own speed.
 
 ## What stays the same
@@ -57,7 +57,7 @@ are the ones used. Other players don't need it. Not tried in a multiplayer game.
 
 ## Good to know
 
-- This mod saves nothing of its own in your game (the coal in a bin is the game's, as always). Removing it leaves the save as it is; spouts fill at the base game's speed
+- This mod saves nothing of its own in your game (the coal in a bin is the game's, as always). Removing it leaves the save as it is, and spouts fill at the base game's speed
   again. Its settings are in its own mod folder.
 - If the game changes the loaders' code in an update, the mod patches nothing, says so once in the game's log, and the
   game fills at its own speed.
@@ -68,13 +68,36 @@ are the ones used. Other players don't need it. Not tried in a multiplayer game.
 Unzip so the FasterFueling folder sits in Documents\Railroader\Mods, start the game, and turn the mod on in the mod list.
 Turn on Allow DLL Mods in Preferences > Features (Experimental section).
 
+## Player.log
+The mod writes one line to Player.log when it loads (the three speeds and the coal conveyor bin), a line when you save its
+settings, a line the first time it writes its settings file with the defaults, and a warning if something fails. Nothing else.
+The game may load the mod list twice at start, so the load line can show twice.
+
+## Debug log
+Turn on "Debug log (for bug reports)" in Preferences > Mods > Faster Fueling, load your game, and send the newest
+ashenmare-debug file from Documents/Railroader/Logs. It lists each fill a spout starts, with the game's own rate, your
+speed and the rate used, and each conveyor bin with its size before and after. The switch is shared with our other mods,
+and this row always shows it as it is now, wherever you turned it on. Off by default.
+
 ## Changes
+0.2.4:
+Added: the debug log shows each fill (the game's rate, your speed, the rate used) and each coal conveyor bin's size before and after.
+Fixed: the Debug log row always shows the switch as it is now, so saving another setting can never turn the debug log off by mistake.
+0.2.3:
+Fixed: a crash can no longer leave a broken debug switch file.
+Changed: updated the mod feed code.
+0.2.2:
+Fixed: the Debug log switch saved your settings file in two steps. It now swaps the file in one.
+Changed: updated settings menu.
+0.2.1:
+Fixed: an extra line in Player.log at each world load.
+Added: a Debug log switch for bug reports in Preferences > Mods, off by default.
 0.2.0:
-New: Coal conveyor bin setting, 2 to 50 tons (2 is the base game).
+Added: Coal conveyor bin setting, 2 to 50 tons (2 is the base game).
 Changed: updated settings menu (searchable).
 0.1.0: First release.
-New: Coal, water and diesel fill speed sliders, 0.5x to 10x, in Preferences > Mods.
-New: a read-only feed for other mods (FEEDS.md), on the shared feed list.
+Added: Coal, water and diesel fill speed sliders, 0.5x to 10x, in Preferences > Mods.
+Added: a read-only feed for other mods (FEEDS.md), on the shared feed list.
 
 ## Building
 

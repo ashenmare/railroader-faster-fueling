@@ -70,4 +70,30 @@ namespace FasterFueling
             }
         }
     }
+
+    // Which ticks of a loader get the debug log's "fill" line (the line proves the speed, it is never one a
+    // tick). Game-free, so tests/LogicCheck.cs runs it with a clock of its own. A loader's first tick gets the line. So
+    // does the first tick after a pause (more than GapMs with no tick: a fill ticks once a second, so that is a new
+    // fill), but only once EveryMs has passed since that loader's last line (an engine left under a spout is topped up
+    // every few seconds). A tick whose factor differs from the loader's last one gets it at once (a save in the middle
+    // of a fill). A loader is known by a number, nothing of the game's is held, and Forget empties the list.
+    internal static class Fills
+    {
+        internal const long GapMs = 3000, EveryMs = 60000;
+
+        private struct Seen { internal long Tick, Line; internal float Factor; }
+        private static readonly Dictionary<int, Seen> Table = new Dictionary<int, Seen>();
+
+        internal static bool Tick(int loader, long nowMs, float factor)
+        {
+            Seen s;
+            bool line = !Table.TryGetValue(loader, out s) || factor != s.Factor || (nowMs - s.Tick > GapMs && nowMs - s.Line >= EveryMs);
+            s.Tick = nowMs; s.Factor = factor;
+            if (line) s.Line = nowMs;
+            Table[loader] = s;   // a struct in place: nothing is allocated for a loader already in the list
+            return line;
+        }
+
+        internal static void Forget() => Table.Clear();
+    }
 }
